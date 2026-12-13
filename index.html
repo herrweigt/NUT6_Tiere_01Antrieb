@@ -97,15 +97,15 @@ var KEY="lernseite-aktive-bewegung-1-v1";
 
 /* ---------- Einstellungen für die Clips (Startzeit in Sekunden hier ändern) ---------- */
 var CLIPS={
-  forelle:{kind:"vimeo",id:"184373390",start:0,link:"https://vimeo.com/184373390",
-    titel:"Fischlift am Gadmerwasser (Vimeo, 3:43 Min.)",
-    tipp:"Der Film ist länger als nötig. Suche eine Stelle, an der eine Forelle schwimmt, und schau 1 bis 2 Minuten zu."},
-  gepard:{kind:"vimeo",id:"53914149",start:0,link:"https://vimeo.com/53914149",
-    titel:"Geparden in extremer Zeitlupe (Vimeo, National Geographic, 7 Min.)",
-    tipp:"Du musst nicht den ganzen Film sehen. Such Szenen, in denen ein Gepard rennt, und schau sie in Ruhe an."},
-  adler:{kind:"youtube",id:"BBKtVrsbNRE",start:0,link:"https://www.youtube.com/watch?v=BBKtVrsbNRE",
-    titel:"Aus Sicht eines Adlers: Steinadler mit Kamera über den Alpen (YouTube)",
-    tipp:"Schau 1 bis 2 Minuten zu und achte genau darauf, wann der Adler die Flügel bewegt und wann nicht."}
+  forelle:{kind:"vimeo",id:"184373390",start:13,end:23,link:"https://vimeo.com/184373390",
+    titel:"Fischlift am Gadmerwasser (Vimeo), Ausschnitt 0:13 bis 0:23",
+    tipp:"Der Ausschnitt ist 10 Sekunden lang und beginnt von vorn, wenn er zu Ende ist. Schau genau hin, wie die Forelle schwimmt."},
+  gepard:{kind:"vimeo",id:"53914149",start:40,end:90,link:"https://vimeo.com/53914149",
+    titel:"Geparden in extremer Zeitlupe (Vimeo, National Geographic), Ausschnitt 0:40 bis 1:30",
+    tipp:"Der Ausschnitt ist 50 Sekunden lang und beginnt von vorn, wenn er zu Ende ist. Schau, was Rücken und Beine beim Rennen machen."},
+  adler:{kind:"youtube",id:"miWBKSszEIw",start:0,link:"https://www.youtube.com/watch?v=miWBKSszEIw",
+    titel:"Adler im Flug in Zeitlupe (YouTube, SassePhoto)",
+    tipp:"Schau den ganzen Clip an. Achte darauf, wie sich die Flügel bewegen und was dabei mit der Luft passiert."}
 };
 
 var IMG={
@@ -226,11 +226,39 @@ function quiz(id){
   }
   return h+'</div>';
 }
+function fmtT(t){var m=Math.floor(t/60),x=t%60;return m+":"+(x<10?"0":"")+x;}
+var VIMEO_LOADING=false;
+function limitClips(){
+  var f=document.querySelectorAll("iframe[data-vimeo]");
+  if(!f.length)return;
+  function attach(){
+    for(var i=0;i<f.length;i++){(function(el){
+      if(el.getAttribute("data-bound"))return;
+      el.setAttribute("data-bound","1");
+      var c=CLIPS[el.getAttribute("data-vimeo")];
+      try{
+        var p=new window.Vimeo.Player(el);
+        p.on("timeupdate",function(d){
+          if(d.seconds>=c.end||d.seconds<c.start-0.5){p.setCurrentTime(c.start).catch(function(){});}
+        });
+      }catch(e){}
+    })(f[i]);}
+  }
+  if(window.Vimeo&&window.Vimeo.Player){attach();return;}
+  if(VIMEO_LOADING)return;
+  VIMEO_LOADING=true;
+  var sc=document.createElement("script");
+  sc.src="https://player.vimeo.com/api/player.js";
+  sc.onload=function(){VIMEO_LOADING=false;attach();};
+  sc.onerror=function(){VIMEO_LOADING=false;};
+  document.head.appendChild(sc);
+}
 function clipBox(key){
   var c=CLIPS[key],h='<div class="clip" id="clip-'+key+'"><b>🎬 Clip</b> <span class="hint">'+esc(c.titel)+'</span><p class="hint">'+esc(c.tipp)+'</p>';
   if(S.clip[key]){
     var src=c.kind==="vimeo"?"https://player.vimeo.com/video/"+c.id+(c.start?"#t="+c.start+"s":""):"https://www.youtube-nocookie.com/embed/"+c.id+(c.start?"?start="+c.start:"");
-    h+='<div class="vid"><iframe src="'+src+'" title="'+esc(c.titel)+'" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    h+='<div class="vid"><iframe id="vid-'+key+'" '+(c.kind==="vimeo"&&c.end?'data-vimeo="'+key+'" ':'')+'src="'+src+'" title="'+esc(c.titel)+'" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    if(c.end)h+='<p class="hint">Zeitfenster: '+fmtT(c.start)+' bis '+fmtT(c.end)+' Minuten.</p>';
   }else{
     h+='<div class="ph"><button class="btn alt" type="button" data-clip="'+key+'">▶ Clip laden</button><a class="hint" href="'+c.link+'" target="_blank" rel="noopener">oder direkt auf '+(c.kind==="vimeo"?"Vimeo":"YouTube")+' öffnen</a></div><p class="hint">Der Clip wird erst nach dem Klick von '+(c.kind==="vimeo"?"Vimeo":"YouTube")+' geladen.</p>';
   }
@@ -371,8 +399,8 @@ VIEW.adler=function(){
    body:'<ul><li>Die Flügel sind sehr lang und breit. Die Federn an den Spitzen sind gespreizt.</li>'
      +'<li>Die Knochen sind hohl und leicht, der Körper ist von Federn bedeckt.</li>'
      +'<li>Der Rumpf ist stromlinienförmig. Mit dem Schwanz steuert und bremst er.</li></ul>',
-   obs:'Bewegt der Adler die Flügel? Was tut er, um in der Luft zu bleiben und voranzukommen?'})
-   +'<p class="src">Hinweis zum Clip: Ein trainierter Steinadler trägt eine Kamera auf dem Rücken (Falkenhof Paul Klima, über die Max-Planck-Gesellschaft).</p>'
+   obs:'Wie bewegt der Adler seine Flügel? Wohin schiebt er dabei die Luft?'})
+   
    +nextRow(["forelle","gepard","check"]);
 };
 var TIPS={
@@ -462,6 +490,7 @@ function renderNav(){
 function render(keepScroll){
   S.vis[S.cur]=1;
   $("#view").innerHTML=VIEW[S.cur]();
+  limitClips();
   renderNav();
   save();
   if(!keepScroll)window.scrollTo(0,0);
