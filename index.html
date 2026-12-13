@@ -55,6 +55,7 @@ figcaption{font-size:.78rem;color:var(--muted);margin-top:4px}
 .clip{border:2px dashed var(--line);border-radius:12px;padding:14px;background:#fafcfa}
 .clip .ph{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .clip .vid{position:relative;padding-top:56.25%;border-radius:10px;overflow:hidden;background:#000}
+.note{background:#fff3cd;border-left:4px solid #e0a800;padding:8px 12px;border-radius:6px;margin:8px 0}
 .clip iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .hint{font-size:.88rem;color:var(--muted)}
 .opt{display:block;width:100%;text-align:left;margin:7px 0;padding:11px 14px;border:2px solid var(--line);border-radius:10px;background:#fff;font:inherit;cursor:pointer;color:var(--ink)}
@@ -104,7 +105,8 @@ var CLIPS={
     titel:"Geparden in extremer Zeitlupe (Vimeo, National Geographic), Ausschnitt 0:40 bis 1:30",
     tipp:"Der Ausschnitt ist 50 Sekunden lang und beginnt von vorn, wenn er zu Ende ist. Schau, was Rücken und Beine beim Rennen machen."},
   adler:{kind:"youtube",id:"miWBKSszEIw",start:0,link:"https://www.youtube.com/watch?v=miWBKSszEIw",
-    titel:"Adler im Flug in Zeitlupe (YouTube, SassePhoto)",
+    titel:"Weißkopfseeadler im Flug in Zeitlupe (YouTube, SassePhoto)",
+    hinweis:"Im Clip ist kein Steinadler zu sehen, sondern ein Weißkopfseeadler.",
     tipp:"Schau den ganzen Clip an. Achte darauf, wie sich die Flügel bewegen und was dabei mit der Luft passiert."}
 };
 
@@ -227,38 +229,69 @@ function quiz(id){
   return h+'</div>';
 }
 function fmtT(t){var m=Math.floor(t/60),x=t%60;return m+":"+(x<10?"0":"")+x;}
-var VIMEO_LOADING=false;
+var VIMEO_LOADING=false,YT_LOADING=false;
 function limitClips(){
-  var f=document.querySelectorAll("iframe[data-vimeo]");
-  if(!f.length)return;
-  function attach(){
-    for(var i=0;i<f.length;i++){(function(el){
-      if(el.getAttribute("data-bound"))return;
-      el.setAttribute("data-bound","1");
-      var c=CLIPS[el.getAttribute("data-vimeo")];
-      try{
-        var p=new window.Vimeo.Player(el);
-        p.on("timeupdate",function(d){
-          if(d.seconds>=c.end||d.seconds<c.start-0.5){p.setCurrentTime(c.start).catch(function(){});}
-        });
-      }catch(e){}
-    })(f[i]);}
+  var f=document.querySelectorAll("iframe[data-vimeo]"),y=document.querySelectorAll("iframe[data-yt]");
+  if(f.length){
+    var attach=function(){
+      for(var i=0;i<f.length;i++){(function(el){
+        if(el.getAttribute("data-bound"))return;
+        el.setAttribute("data-bound","1");
+        var c=CLIPS[el.getAttribute("data-vimeo")];
+        try{
+          var p=new window.Vimeo.Player(el);
+          p.setVolume(0).catch(function(){});
+          p.on("volumechange",function(d){if(d.volume>0)p.setVolume(0).catch(function(){});});
+          p.on("timeupdate",function(d){
+            if(c.end&&(d.seconds>=c.end||d.seconds<c.start-0.5)){p.setCurrentTime(c.start).catch(function(){});}
+          });
+        }catch(e){}
+      })(f[i]);}
+    };
+    if(window.Vimeo&&window.Vimeo.Player)attach();
+    else if(!VIMEO_LOADING){
+      VIMEO_LOADING=true;
+      var sc=document.createElement("script");
+      sc.src="https://player.vimeo.com/api/player.js";
+      sc.onload=function(){VIMEO_LOADING=false;attach();};
+      sc.onerror=function(){VIMEO_LOADING=false;};
+      document.head.appendChild(sc);
+    }
   }
-  if(window.Vimeo&&window.Vimeo.Player){attach();return;}
-  if(VIMEO_LOADING)return;
-  VIMEO_LOADING=true;
-  var sc=document.createElement("script");
-  sc.src="https://player.vimeo.com/api/player.js";
-  sc.onload=function(){VIMEO_LOADING=false;attach();};
-  sc.onerror=function(){VIMEO_LOADING=false;};
-  document.head.appendChild(sc);
+  if(y.length){
+    var attachYT=function(){
+      var g=document.querySelectorAll("iframe[data-yt]");
+      for(var i=0;i<g.length;i++){(function(el){
+        if(el.getAttribute("data-bound"))return;
+        el.setAttribute("data-bound","1");
+        try{
+          new window.YT.Player(el,{events:{onReady:function(e){
+            var pl=e.target;pl.mute();
+            var iv=setInterval(function(){
+              if(!document.body.contains(el)){clearInterval(iv);return;}
+              try{if(!pl.isMuted())pl.mute();}catch(x){}
+            },400);
+          }}});
+        }catch(e){}
+      })(g[i]);}
+    };
+    if(window.YT&&window.YT.Player)attachYT();
+    else if(!YT_LOADING){
+      YT_LOADING=true;
+      window.onYouTubeIframeAPIReady=function(){YT_LOADING=false;attachYT();};
+      var sy=document.createElement("script");
+      sy.src="https://www.youtube.com/iframe_api";
+      sy.onerror=function(){YT_LOADING=false;};
+      document.head.appendChild(sy);
+    }
+  }
 }
 function clipBox(key){
-  var c=CLIPS[key],h='<div class="clip" id="clip-'+key+'"><b>🎬 Clip</b> <span class="hint">'+esc(c.titel)+'</span><p class="hint">'+esc(c.tipp)+'</p>';
+  var c=CLIPS[key],h='<div class="clip" id="clip-'+key+'"><b>🎬 Clip</b> <span class="hint">'+esc(c.titel)+'</span><p class="hint">'+esc(c.tipp)+'</p>'+(c.hinweis?'<p class="note"><b>Hinweis:</b> '+esc(c.hinweis)+'</p>':'');
   if(S.clip[key]){
-    var src=c.kind==="vimeo"?"https://player.vimeo.com/video/"+c.id+(c.start?"#t="+c.start+"s":""):"https://www.youtube-nocookie.com/embed/"+c.id+(c.start?"?start="+c.start:"");
-    h+='<div class="vid"><iframe id="vid-'+key+'" '+(c.kind==="vimeo"&&c.end?'data-vimeo="'+key+'" ':'')+'src="'+src+'" title="'+esc(c.titel)+'" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
-    if(c.end)h+='<p class="hint">Zeitfenster: '+fmtT(c.start)+' bis '+fmtT(c.end)+' Minuten.</p>';
+    var src=c.kind==="vimeo"?"https://player.vimeo.com/video/"+c.id+"?muted=1"+(c.start?"#t="+c.start+"s":""):"https://www.youtube-nocookie.com/embed/"+c.id+"?mute=1&enablejsapi=1"+(c.start?"&start="+c.start:"");
+    h+='<div class="vid"><iframe id="vid-'+key+'" '+(c.kind==="vimeo"?'data-vimeo="'+key+'" ':'data-yt="'+key+'" ')+'src="'+src+'" title="'+esc(c.titel)+'" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    h+='<p class="hint">'+(c.end?'Zeitfenster: '+fmtT(c.start)+' bis '+fmtT(c.end)+' Minuten. ':'')+'Der Ton ist ausgeschaltet.</p>';
   }else{
     h+='<div class="ph"><button class="btn alt" type="button" data-clip="'+key+'">▶ Clip laden</button><a class="hint" href="'+c.link+'" target="_blank" rel="noopener">oder direkt auf '+(c.kind==="vimeo"?"Vimeo":"YouTube")+' öffnen</a></div><p class="hint">Der Clip wird erst nach dem Klick von '+(c.kind==="vimeo"?"Vimeo":"YouTube")+' geladen.</p>';
   }
